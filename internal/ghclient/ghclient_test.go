@@ -258,6 +258,17 @@ func TestGraphQLBestEffort_UnmarshalsDespiteErrors(t *testing.T) {
 	}
 }
 
+func TestGraphQLBestEffort_ErrorsWhenNoData(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":null,"errors":[{"message":"viewer not authorized"}]}`)
+	}))
+	defer srv.Close()
+	c := newTestClient(srv)
+	if err := c.GraphQLBestEffort("{x}", nil, nil); err == nil {
+		t.Error("expected error when errors[] came back with no data, got nil")
+	}
+}
+
 func TestGraphQLBestEffort_PropagatesRateLimit(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "30")

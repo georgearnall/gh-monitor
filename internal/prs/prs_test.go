@@ -261,3 +261,30 @@ func TestPoll_GraphQLError(t *testing.T) {
 		t.Error("expected error from graphql errors[], got nil")
 	}
 }
+
+func TestPoll_KeepsPartialDataDespiteSAMLErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":{"viewer":{"pullRequests":{"nodes":[
+			null,
+			{"number":7,"title":"personal","url":"u7","isDraft":false,"updatedAt":"2026-01-01T00:00:00Z",
+			 "headRefName":"a","reviewDecision":"","reviews":{"totalCount":0},"comments":{"totalCount":0},
+			 "repository":{"nameWithOwner":"me/repo"},
+			 "commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}},
+			null
+		]}},"assignedPRs":{"nodes":[]}},
+		"errors":[
+			{"type":"FORBIDDEN","path":["viewer","pullRequests","nodes",0],"message":"Resource protected by organization SAML enforcement."},
+			{"type":"FORBIDDEN","path":["viewer","pullRequests","nodes",2],"message":"Resource protected by organization SAML enforcement."}
+		]}`)
+	}))
+	defer srv.Close()
+
+	c := ghclient.NewForTest(srv.Client(), srv.URL+"/")
+	got, _, err := Poll(c, time.Time{})
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	if len(got) != 1 || got[0].Number != 7 {
+		t.Errorf("expected only #7 to survive; got %+v", got)
+	}
+}

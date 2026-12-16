@@ -250,8 +250,9 @@ func (c *Client) GraphQL(query string, vars map[string]any, v any) error {
 // GraphQLBestEffort runs a GraphQL query and unmarshals whatever data
 // came back even when the response contains per-field errors (e.g. one
 // aliased subselection couldn't resolve while others did). Returns an
-// error only on HTTP failure, malformed JSON, or rate limits. The
-// caller inspects v to see which fields are populated.
+// error only on HTTP failure, malformed JSON, rate limits, or when
+// errors[] came back with no data at all. The caller inspects v to see
+// which fields are populated.
 //
 // Use the regular GraphQL method for queries where any error should
 // abort; use this one for batched lookups where partial success is OK.
@@ -284,12 +285,23 @@ func (c *Client) GraphQLBestEffort(query string, vars map[string]any, v any) err
 	}
 
 	var envelope struct {
-		Data json.RawMessage `json:"data"`
+		Data   json.RawMessage `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
 		return err
 	}
-	if v == nil || len(envelope.Data) == 0 {
+	noData := len(envelope.Data) == 0 || string(envelope.Data) == "null"
+	if noData && len(envelope.Errors) > 0 {
+		msgs := make([]string, len(envelope.Errors))
+		for i, e := range envelope.Errors {
+			msgs[i] = e.Message
+		}
+		return fmt.Errorf("graphql errors: %s", strings.Join(msgs, "; "))
+	}
+	if v == nil || noData {
 		return nil
 	}
 	return json.Unmarshal(envelope.Data, v)
