@@ -174,9 +174,14 @@ type contextNode struct {
 // viewer; the second is PRs assigned to the viewer by others.
 // PRs whose UpdatedAt is before `since` are dropped; a zero `since` disables
 // the filter and returns everything.
+//
+// Partial results are kept: viewer.pullRequests spans every org the user
+// belongs to, and PRs in a SAML-protected org the token isn't authorised
+// for come back as null nodes plus a FORBIDDEN error. Those nodes are
+// skipped rather than failing the whole poll.
 func Poll(client *ghclient.Client, since time.Time) (authored []PR, assigned []PR, err error) {
 	var resp response
-	if err := client.GraphQL(query, nil, &resp); err != nil {
+	if err := client.GraphQLBestEffort(query, nil, &resp); err != nil {
 		return nil, nil, err
 	}
 	authored = parseNodes(resp.Viewer.PullRequests.Nodes, since)
